@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Μετατροπή Συντεταγμένων</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='ol/ol.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="layout">
+<aside class="side">
+<header>
+  <h1>Μετατροπή Συντεταγμένων</h1>
+  <p class="sub">WGS84 · ΕΓΣΑ87 · ED50</p>
+  <nav>
+    <a href="{{ url_for('index') }}" class="{{ 'on' if tab == 'point' }}">Ένα σημείο</a>
+    <a href="{{ url_for('batch') }}" class="{{ 'on' if tab == 'batch' }}">Πολλά σημεία</a>
+    {% if has_pyproj %}<a href="{{ url_for('epsg') }}" class="{{ 'on' if tab == 'epsg' }}">Βάσει EPSG</a>{% endif %}
+  </nav>
+</header>
+<main>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+{% macro crs_mode_selects() %}
+  <div class="row">
+    <label>Από
+      <select name="crs_from" id="crs_from">
+        {% for c in crss %}<option {{ 'selected' if c == crs_from }}>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Σε
+      <select name="crs_to">
+        {% for c in crss %}<option {{ 'selected' if c == crs_to }}>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Μορφή εισόδου
+      <select name="mode" id="mode">
+        {% for k, v in modes.items() %}<option value="{{ k }}" {{ 'selected' if k == mode }}>{{ v }}</option>{% endfor %}
+      </select>
+    </label>
+  </div>
+{% endmacro %}
+
+{% macro coords_table(r) %}
+  <table class="res">
+    <tr><th>φ</th><td>{{ r.lat | fmt('lat') }}°</td></tr>
+    <tr><th>λ</th><td>{{ r.lon | fmt('lon') }}°</td></tr>
+    <tr><th>h</th><td>{{ r.h | fmt }} m</td></tr>
+    {% if r.x is defined %}
+    <tr><th>x (ΤΜ87)</th><td>{{ r.x | fmt }}</td></tr>
+    <tr><th>y (ΤΜ87)</th><td>{{ r.y | fmt }}</td></tr>
+    {% endif %}
+    {% if r.zone is defined %}
+    <tr><th>UTM</th><td>{{ r.zone }} &nbsp; E {{ r.E | fmt }} &nbsp; N {{ r.N | fmt }}</td></tr>
+    {% endif %}
+    {% if r.mgrs is defined %}<tr><th>MGRS</th><td>{{ r.mgrs }}</td></tr>{% endif %}
+    <tr><th>X</th><td>{{ r.X | fmt }}</td></tr>
+    <tr><th>Y</th><td>{{ r.Y | fmt }}</td></tr>
+    <tr><th>Z</th><td>{{ r.Z | fmt }}</td></tr>
+  </table>
+{% endmacro %}
+
+{% if tab == 'point' %}
+<form method="post" class="card">
+  {{ crs_mode_selects() }}
+  <div class="row"><label>ID σημείου (προαιρετικό)<input name="pid" value="{{ form.get('pid', '') }}" placeholder="Σημείο"></label></div>
+  {% for m, flds in fields.items() %}
+  <div class="row fields" data-mode="{{ m }}">
+    {% for name, label in flds %}
+    <label>{{ label }}<input name="{{ name }}" value="{{ form.get(name, '') if mode == m else '' }}"
+      {{ 'disabled' if mode != m }} {% if name == 'mgrs' %}placeholder="34S GG 48953 99284"{% endif %}></label>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <button type="submit">Μετατροπή</button>
+</form>
+{% if result %}
+<div class="results">
+  <div class="card"><h2>{{ result.source.crs }} (αρχικό)</h2>{{ coords_table(result.source) }}</div>
+  <div class="card"><h2>{{ result.target.crs }} (αποτέλεσμα)</h2>{{ coords_table(result.target) }}</div>
+</div>
+<div class="card"><h2>MGRS</h2>
+  <table class="res">
+    <tr><th>WGS84</th><td>{{ result.mgrs.WGS84 }}</td></tr>
+    <tr><th>ED50</th><td>{{ result.mgrs.ED50 }}</td></tr>
+  </table>
+</div>
+{% endif %}
+
+{% elif tab == 'batch' %}
+<form method="post" class="card" enctype="multipart/form-data">
+  {{ crs_mode_selects() }}
+  <p class="hint">Μία γραμμή ανά σημείο, μορφή: <code id="hint">{{ batch_hint[mode] }}</code>
+    (διαχωριστικό κόμμα, ερωτηματικό ή tab). Γραμμές που ξεκινούν με # αγνοούνται.</p>
+  <textarea name="points" rows="8" placeholder="P1,37.907054,23.831687,0">{{ text }}</textarea>
+  <label class="file">ή αρχείο .txt / .csv <input type="file" name="file" accept=".txt,.csv"></label>
+  <div class="row">
+    <button type="submit" name="action" value="show">Μετατροπή</button>
+    <button type="submit" name="action" value="csv" class="sec">Λήψη CSV</button>
+  </div>
+</form>
+{% if rows %}
+<div class="card scroll">
+  <table class="grid">
+    <tr><th>ID</th><th>φ</th><th>λ</th><th>h</th>
+      {% if crs_to == 'ΕΓΣΑ87' %}<th>x</th><th>y</th>{% else %}<th>Ζώνη</th><th>E</th><th>N</th>{% endif %}<th>MGRS WGS84</th><th>MGRS ED50</th></tr>
+    {% for r in rows %}
+      {% if r.ok %}{% set t = r.target %}
+      <tr><td>{{ r.id }}</td><td>{{ t.lat | fmt('lat') }}</td><td>{{ t.lon | fmt('lon') }}</td><td>{{ t.h | fmt }}</td>
+        {% if crs_to == 'ΕΓΣΑ87' %}<td>{{ t.x | fmt }}</td><td>{{ t.y | fmt }}</td>
+        {% else %}<td>{{ t.zone or '' }}</td><td>{{ t.E | fmt if t.E is defined }}</td><td>{{ t.N | fmt if t.N is defined }}</td>{% endif %}<td>{{ r.mgrs.WGS84 }}</td><td>{{ r.mgrs.ED50 }}</td></tr>
+      {% else %}
+      <tr class="bad"><td>{{ r.id }}</td><td colspan="9">{{ r.error }}</td></tr>
+      {% endif %}
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+{% elif tab == 'epsg' %}
+<form method="post" class="card">
+  <div class="row">
+    <label>Από EPSG<input name="epsg_from" value="{{ form.get('epsg_from', '4326') }}"></label>
+    <label>Σε EPSG<input name="epsg_to" value="{{ form.get('epsg_to', '2100') }}"></label>
+  </div>
+  <div class="row">
+    <label>φ / x<input name="a" value="{{ form.get('a', '') }}"></label>
+    <label>λ / y<input name="b" value="{{ form.get('b', '') }}"></label>
+    <label>h / H<input name="c" value="{{ form.get('c', '0') }}"></label>
+  </div>
+  <p class="hint">Η σειρά αξόνων ακολουθεί τον ορισμό του EPSG (π.χ. 4326: φ, λ · 2100: x, y).
+    Συνήθεις κωδικοί: 4326 WGS84, 2100 ΕΓΣΑ87/ΤΜ87, 4121 ΕΓΣΑ87 φλ, 32634/32635 WGS84 UTM, 23034/23035 ED50 UTM, 4230 ED50.</p>
+  <button type="submit">Μετατροπή</button>
+</form>
+{% if result %}
+<div class="card"><h2>Αποτέλεσμα</h2>
+  <table class="res">
+    <tr><th>1ος άξονας</th><td>{{ '%.8f' % result[0] if result[0]|abs < 1000 else '%.3f' % result[0] }}</td></tr>
+    <tr><th>2ος άξονας</th><td>{{ '%.8f' % result[1] if result[1]|abs < 1000 else '%.3f' % result[1] }}</td></tr>
+    <tr><th>3ος άξονας</th><td>{{ '%.3f' % result[2] }}</td></tr>
+  </table>
+</div>
+{% endif %}
+{% endif %}
+
+<p class="note">Μετασχηματισμοί datum όπως στο EPSG/PROJ: ΕΓΣΑ87 με EPSG:1272, ED50 με EPSG:1133. Οι προβολές
+(ΤΜ87, UTM) υπολογίζονται με ακρίβεια χιλιοστού. Τα ύψη είναι ελλειψοειδή, χωρίς μοντέλο γεωειδούς.
+Το ίδιο το EPSG δίνει για τις μεταθέσεις ακρίβεια περίπου 1 m (ΕΓΣΑ87) και 10 m (ED50).
+Για τοπογραφικές εργασίες υψηλής ακρίβειας χρησιμοποιήστε τις επίσημες μετατροπές HEPOS.</p>
+</main>
+</aside>
+<section class="mapwrap">
+  <div id="map"></div>
+  <div class="maptools">
+    <select id="basemap" title="Υπόβαθρο">
+      <option value="osm">OpenStreetMap</option>
+      <option value="sat">Δορυφορική (Esri)</option>
+    </select>
+    <span id="mousepos"></span>
+  </div>
+  <div id="popup" class="ol-popup"><a href="#" id="popup-close">×</a><div id="popup-content"></div></div>
+</section>
+</div>
+<script src="{{ url_for('static', filename='ol/ol.js') }}"></script>
+<script>
+window.MAP_POINTS = {{ points | tojson }};
+window.CLICK_FILL = {{ (tab == 'point') | tojson }};
+</script>
+<script src="{{ url_for('static', filename='map.js') }}"></script>
+
+<script>
+(function () {
+  var allowed = {{ allowed | tojson }};
+  var hints = {{ batch_hint | tojson }};
+  var crs = document.getElementById('crs_from');
+  var mode = document.getElementById('mode');
+  if (!crs || !mode) return;
+  function sync() {
+    var ok = allowed[crs.value];
+    Array.prototype.forEach.call(mode.options, function (o) { o.disabled = ok.indexOf(o.value) < 0; });
+    if (ok.indexOf(mode.value) < 0) mode.value = ok[0];
+    document.querySelectorAll('.fields').forEach(function (div) {
+      var on = div.dataset.mode === mode.value;
+      div.style.display = on ? '' : 'none';
+      div.querySelectorAll('input').forEach(function (i) { i.disabled = !on; });
+    });
+    var h = document.getElementById('hint'); if (h) h.textContent = hints[mode.value];
+  }
+  crs.addEventListener('change', sync); mode.addEventListener('change', sync); sync();
+})();
+</script>
+</body>
+</html>
