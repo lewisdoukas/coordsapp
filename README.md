@@ -1,8 +1,6 @@
 # Μετατροπή Συντεταγμένων (Flask)
 
-Απλή web εφαρμογή για μετατροπή συντεταγμένων μεταξύ **WGS84**, **ΕΓΣΑ87** και **ED50**,
-με αφετηρία τους υπολογισμούς του dksurvey (`coordConversion.py`, `onePointTransform.py`). Στην έκδοση 2 οι τύποι
-αντικαταστάθηκαν με ακριβείς (βλ. «Ακρίβεια»), ώστε τα αποτελέσματα να συμπίπτουν με το pyproj/PROJ.
+Απλή web εφαρμογή για μετατροπή συντεταγμένων μεταξύ **WGS84**, **ΕΓΣΑ87** και **ED50**.
 
 ## Τι κάνει
 
@@ -26,7 +24,6 @@ WGS84 φ,λ, ένα κλικ στον χάρτη συμπληρώνει τα φ,
 | `templates/index.html`, `static/style.css` | Η σελίδα                                                                                     |
 | `static/map.js`                            | Ο χάρτης OpenLayers                                                                          |
 | `static/ol/`                               | OpenLayers 10.11 (τοπικό αντίγραφο, χωρίς CDN)                                               |
-| `wsgi_pythonanywhere.py`                   | Πρότυπο για το αρχείο WSGI της PythonAnywhere                                                |
 
 ## Τοπική εκτέλεση
 
@@ -34,21 +31,6 @@ WGS84 φ,λ, ένα κλικ στον χάρτη συμπληρώνει τα φ,
 pip install -r requirements.txt
 python app.py          # http://127.0.0.1:5000
 ```
-
-## Ανέβασμα στην PythonAnywhere
-
-1. **Files**: ανεβάστε το `coordsapp.zip` στο `/home/USERNAME/` και από ένα **Bash console** τρέξτε:
-   ```bash
-   unzip coordsapp.zip
-   pip install --user pyproj      # προαιρετικό, για την καρτέλα EPSG (το Flask υπάρχει ήδη)
-   ```
-2. **Web** > **Add a new web app** > **Manual configuration** > επιλέξτε Python 3.10 ή νεότερη.
-3. Στη σελίδα της εφαρμογής, ανοίξτε το **WSGI configuration file**, σβήστε το περιεχόμενο και
-   επικολλήστε αυτό του `wsgi_pythonanywhere.py` (με το δικό σας USERNAME).
-4. Στο **Static files** προσθέστε: URL `/static/` → Directory `/home/USERNAME/coordsapp/static`.
-5. Πατήστε **Reload**. Η εφαρμογή είναι στο `https://USERNAME.pythonanywhere.com`.
-
-Αν κάτι δεν δουλεύει, δείτε το **Error log** στην καρτέλα Web.
 
 ## Ακρίβεια
 
