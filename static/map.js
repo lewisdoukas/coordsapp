@@ -61,6 +61,15 @@
     map.getView().fit(source.getExtent(), { padding: [60, 60, 60, 60], maxZoom: 17 });
   }
 
+  // Δεκαδικές μοίρες -> ΜΛΔ, π.χ. 37 54 25.3944
+  function toDMS(deg) {
+    var sign = deg < 0 ? '-' : '';
+    var t = Math.round(Math.abs(deg) * 3600 * 10000) / 10000;
+    var d = Math.floor(t / 3600), m = Math.floor((t - d * 3600) / 60);
+    var sec = t - d * 3600 - m * 60;
+    return sign + d + ' ' + (m < 10 ? '0' : '') + m + ' ' + (sec < 10 ? '0' : '') + sec.toFixed(4);
+  }
+
   function esc(s) {
     return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
   }
@@ -80,8 +89,10 @@
       if (crs && mode && crs.value === 'WGS84' && mode.value === 'geo') {
         var ll = ol.proj.toLonLat(evt.coordinate);
         var box = document.querySelector('.fields[data-mode="geo"]');
-        box.querySelector('input[name="a"]').value = ll[1].toFixed(8);
-        box.querySelector('input[name="b"]').value = ll[0].toFixed(8);
+        var af = document.getElementById('angfmt');
+        var dms = af && af.value === 'dms';
+        box.querySelector('input[name="a"]').value = dms ? toDMS(ll[1]) : ll[1].toFixed(8);
+        box.querySelector('input[name="b"]').value = dms ? toDMS(ll[0]) : ll[0].toFixed(8);
       }
     }
   });

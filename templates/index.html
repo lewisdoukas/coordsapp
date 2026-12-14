@@ -46,6 +46,8 @@
   <table class="res">
     <tr><th>φ</th><td>{{ r.lat | fmt('lat') }}°</td></tr>
     <tr><th>λ</th><td>{{ r.lon | fmt('lon') }}°</td></tr>
+    <tr><th>φ (ΜΛΔ)</th><td>{{ r.lat_dms }}</td></tr>
+    <tr><th>λ (ΜΛΔ)</th><td>{{ r.lon_dms }}</td></tr>
     <tr><th>h</th><td>{{ r.h | fmt }} m</td></tr>
     {% if r.x is defined %}
     <tr><th>x (ΤΜ87)</th><td>{{ r.x | fmt }}</td></tr>
@@ -64,6 +66,14 @@
 {% if tab == 'point' %}
 <form method="post" class="card">
   {{ crs_mode_selects() }}
+  <div class="row angrow">
+    <label>Μορφή φ, λ
+      <select name="angfmt" id="angfmt">
+        <option value="dd" {{ 'selected' if form.get('angfmt', 'dd') == 'dd' }}>Δεκαδικές μοίρες (37.907054)</option>
+        <option value="dms" {{ 'selected' if form.get('angfmt') == 'dms' }}>ΜΛΔ (37 54 25.394)</option>
+      </select>
+    </label>
+  </div>
   <div class="row"><label>ID σημείου (προαιρετικό)<input name="pid" value="{{ form.get('pid', '') }}" placeholder="Σημείο"></label></div>
   {% for m, flds in fields.items() %}
   <div class="row fields" data-mode="{{ m }}">
@@ -91,6 +101,14 @@
 {% elif tab == 'batch' %}
 <form method="post" class="card" enctype="multipart/form-data">
   {{ crs_mode_selects() }}
+  <div class="row angrow">
+    <label>Μορφή φ, λ
+      <select name="angfmt" id="angfmt">
+        <option value="dd" {{ 'selected' if form.get('angfmt', 'dd') == 'dd' }}>Δεκαδικές μοίρες (37.907054)</option>
+        <option value="dms" {{ 'selected' if form.get('angfmt') == 'dms' }}>ΜΛΔ (37 54 25.394)</option>
+      </select>
+    </label>
+  </div>
   <p class="hint">Μία γραμμή ανά σημείο, μορφή: <code id="hint">{{ batch_hint[mode] }}</code>
     (διαχωριστικό κόμμα, ερωτηματικό ή tab). Γραμμές που ξεκινούν με # αγνοούνται.</p>
   <textarea name="points" rows="8" placeholder="P1,37.907054,23.831687,0">{{ text }}</textarea>
@@ -107,7 +125,7 @@
       {% if crs_to == 'ΕΓΣΑ87' %}<th>x</th><th>y</th>{% else %}<th>Ζώνη</th><th>E</th><th>N</th>{% endif %}<th>MGRS WGS84</th><th>MGRS ED50</th></tr>
     {% for r in rows %}
       {% if r.ok %}{% set t = r.target %}
-      <tr><td>{{ r.id }}</td><td>{{ t.lat | fmt('lat') }}</td><td>{{ t.lon | fmt('lon') }}</td><td>{{ t.h | fmt }}</td>
+      <tr><td>{{ r.id }}</td>{% if form.get('angfmt') == 'dms' %}<td>{{ t.lat_dms }}</td><td>{{ t.lon_dms }}</td>{% else %}<td>{{ t.lat | fmt('lat') }}</td><td>{{ t.lon | fmt('lon') }}</td>{% endif %}<td>{{ t.h | fmt }}</td>
         {% if crs_to == 'ΕΓΣΑ87' %}<td>{{ t.x | fmt }}</td><td>{{ t.y | fmt }}</td>
         {% else %}<td>{{ t.zone or '' }}</td><td>{{ t.E | fmt if t.E is defined }}</td><td>{{ t.N | fmt if t.N is defined }}</td>{% endif %}<td>{{ r.mgrs.WGS84 }}</td><td>{{ r.mgrs.ED50 }}</td></tr>
       {% else %}
@@ -185,9 +203,22 @@ window.CLICK_FILL = {{ (tab == 'point') | tojson }};
       div.style.display = on ? '' : 'none';
       div.querySelectorAll('input').forEach(function (i) { i.disabled = !on; });
     });
-    var h = document.getElementById('hint'); if (h) h.textContent = hints[mode.value];
+    var af = document.getElementById('angfmt');
+    var isGeo = mode.value === 'geo';
+    document.querySelectorAll('.angrow').forEach(function (r) { r.style.display = isGeo ? '' : 'none'; });
+    if (af) af.disabled = !isGeo;
+    var dms = isGeo && af && af.value === 'dms';
+    var g = document.querySelector('.fields[data-mode="geo"]');
+    if (g) {
+      g.querySelector('input[name="a"]').placeholder = dms ? '37 54 25.394' : '37.907054';
+      g.querySelector('input[name="b"]').placeholder = dms ? '23 49 54.073' : '23.831687';
+    }
+    var h = document.getElementById('hint');
+    if (h) h.textContent = dms ? 'ID;φ ΜΛΔ;λ ΜΛΔ;h  (π.χ. P1;37 54 25.394;23 49 54.073;0)' : hints[mode.value];
   }
-  crs.addEventListener('change', sync); mode.addEventListener('change', sync); sync();
+  crs.addEventListener('change', sync); mode.addEventListener('change', sync);
+  var af0 = document.getElementById('angfmt'); if (af0) af0.addEventListener('change', sync);
+  sync();
 })();
 </script>
 </body>

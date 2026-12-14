@@ -39,6 +39,41 @@ def _num(value, name):
         raise ValueError(f'Η τιμή «{name}» δεν είναι αριθμός: {value}')
 
 
+def parse_angle(value, name, fmt='dd'):
+    """Γωνία σε δεκαδικές μοίρες (fmt='dd') ή Μοίρες-Λεπτά-Δευτερόλεπτα (fmt='dms').
+    ΜΛΔ: 37 54 25.394 · 37°54'25.394" · 37:54:25.394 · 37 54.4232 · με προαιρετικό -, N/S/E/W ή Β/Ν/Α/Δ."""
+    if fmt != 'dms':
+        return _num(value, name)
+    t = str(value or '').strip().upper()
+    if not t:
+        raise ValueError(f'Λείπει η τιμή «{name}».')
+    neg = t.startswith('-') or t[-1:] in ('S', 'W', 'Ν', 'Δ')
+    t = t.lstrip('+-').rstrip('NSEWΒΝΑΔ ')
+    t = re.sub("[°º˚:'′\"″]", ' ', t).replace(',', '.')
+    parts = t.split()
+    if not 1 <= len(parts) <= 3:
+        raise ValueError(f'Η τιμή «{name}» δεν είναι σε μορφή ΜΛΔ (π.χ. 37 54 25.394).')
+    try:
+        nums = [float(p) for p in parts]
+    except ValueError:
+        raise ValueError(f'Η τιμή «{name}» δεν είναι σε μορφή ΜΛΔ (π.χ. 37 54 25.394).')
+    nums += [0.0] * (3 - len(nums))
+    d, m, sec = nums
+    if m < 0 or m >= 60 or sec < 0 or sec >= 60 or d < 0 or (len(parts) > 1 and d != int(d)):
+        raise ValueError(f'Μη έγκυρα λεπτά/δευτερόλεπτα στην τιμή «{name}».')
+    deg = d + m / 60 + sec / 3600
+    return -deg if neg else deg
+
+
+def to_dms(deg, decimals=4):
+    """Δεκαδικές μοίρες -> κείμενο ΜΛΔ, π.χ. 37°54'25.3944\"."""
+    sign = '-' if deg < 0 else ''
+    total = round(abs(deg) * 3600, decimals)
+    d, rem = divmod(total, 3600)
+    m, sec = divmod(rem, 60)
+    return f"{sign}{int(d)}°{int(m):02d}'{sec:0{3 + decimals}.{decimals}f}\""
+
+
 def parse_mgrs(text):
     t = re.sub(r'[\s,]+', ' ', str(text).strip().upper())
     m = re.fullmatch(r'(\d{1,2})\s?([C-X])\s?([A-Z]{2})\s?(\d+)\s?(\d+)?', t)
@@ -69,7 +104,8 @@ def to_geographic(crs, mode, v):
     ell = ELLIPSOID[crs]
     h = _num(v.get('c') or 0, 'H' if mode == 'egsa' else 'h')
     if mode == 'geo':
-        lat, lon = _num(v.get('a'), 'φ'), _num(v.get('b'), 'λ')
+        fmt = v.get('angfmt', 'dd')
+        lat, lon = parse_angle(v.get('a'), 'φ', fmt), parse_angle(v.get('b'), 'λ', fmt)
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             raise ValueError('Τα φ, λ πρέπει να είναι σε δεκαδικές μοίρες.')
     elif mode == 'xyz':
@@ -93,7 +129,8 @@ def describe(crs, lat, lon, h):
     """Όλες οι μορφές συντεταγμένων ενός σημείου στο σύστημα crs."""
     ell = ELLIPSOID[crs]
     X, Y, Z = core.geo_to_xyz(lat, lon, h, ell)
-    r = {'crs': crs, 'lat': lat, 'lon': lon, 'h': h, 'X': X, 'Y': Y, 'Z': Z}
+    r = {'crs': crs, 'lat': lat, 'lon': lon, 'h': h, 'X': X, 'Y': Y, 'Z': Z,
+         'lat_dms': to_dms(lat), 'lon_dms': to_dms(lon)}
     if crs == 'ΕΓΣΑ87':
         r['x'], r['y'] = core.tm87_forward(lat, lon)
     else:
@@ -131,7 +168,7 @@ def transform_point(crs_from, crs_to, mode, values):
     return {'source': source, 'target': target, 'mgrs': mgrs, 'wgs84': [wlat, wlon]}
 
 
-def transform_batch(crs_from, crs_to, mode, text):
+def transform_batch(crs_from, crs_to, mode, text, angfmt='dd'):
     """Γραμμές της μορφής: ID,τιμή1,τιμή2[,τιμή3]  (για MGRS: ID,MGRS[,h]).
     Διαχωριστικό: κόμμα, ερωτηματικό, tab ή κενό."""
     rows = []
@@ -139,7 +176,8 @@ def transform_batch(crs_from, crs_to, mode, text):
         line = line.strip()
         if not line or line.startswith('#'):
             continue
-        parts = [p for p in re.split(r'[;\t,]+|\s{1,}', line) if p != ''] if mode != 'mgrs' \
+        dms = mode == 'geo' and angfmt == 'dms'
+        parts = [p for p in re.split(r'[;\t,]+|\s{1,}', line) if p != ''] if not (mode == 'mgrs' or dms) \
             else [p.strip() for p in re.split(r'[;\t,]', line)]
         pid = parts[0]
         try:
@@ -149,7 +187,7 @@ def transform_batch(crs_from, crs_to, mode, text):
                 vals = {'zone': parts[1], 'a': parts[2], 'b': parts[3],
                         'c': parts[4] if len(parts) > 4 else 0}
             else:
-                vals = {'a': parts[1], 'b': parts[2], 'c': parts[3] if len(parts) > 3 else 0}
+                vals = {'a': parts[1], 'b': parts[2], 'c': parts[3] if len(parts) > 3 else 0, 'angfmt': angfmt}
             res = transform_point(crs_from, crs_to, mode, vals)
             rows.append({'id': pid, 'ok': True, **res})
         except (ValueError, IndexError, ZeroDivisionError) as exc:

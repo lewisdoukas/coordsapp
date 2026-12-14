@@ -75,7 +75,7 @@ def batch():
         elif not text.strip():
             error = 'Δώστε σημεία ή ανεβάστε αρχείο.'
         else:
-            rows = transform_batch(crs_from, crs_to, mode, text)[:5000]
+            rows = transform_batch(crs_from, crs_to, mode, text, form.get('angfmt', 'dd'))[:5000]
             if form.get('action') == 'csv':
                 return _csv_response(rows, crs_to)
     points = [_map_point(r['id'], r) for r in rows or [] if r['ok']]
@@ -85,7 +85,7 @@ def batch():
 
 
 def _csv_response(rows, crs_to):
-    cols = ['lat', 'lon', 'h', 'X', 'Y', 'Z']
+    cols = ['lat', 'lon', 'lat_dms', 'lon_dms', 'h', 'X', 'Y', 'Z']
     cols += ['x', 'y'] if crs_to == 'ΕΓΣΑ87' else ['zone', 'E', 'N']
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -133,7 +133,8 @@ def epsg():
 def _map_point(pid, res):
     """Στοιχεία ενός σημείου για τον χάρτη (θέση σε WGS84 + κείμενο αναδυόμενου παραθύρου)."""
     t = res['target']
-    lines = [f"{t['crs']}: φ {t['lat']:.8f}°  λ {t['lon']:.8f}°  h {t['h']:.3f}"]
+    lines = [f"{t['crs']}: φ {t['lat']:.8f}°  λ {t['lon']:.8f}°  h {t['h']:.3f}",
+             f"ΜΛΔ: φ {t['lat_dms']}  λ {t['lon_dms']}"]
     if 'x' in t:
         lines.append(f"ΤΜ87: x {t['x']:.3f}  y {t['y']:.3f}")
     if 'E' in t:
